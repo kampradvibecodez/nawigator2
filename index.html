@@ -26,6 +26,7 @@ h1{font-size:2rem;margin:0 0 6px;font-weight:800}.sub{color:var(--lab);font-size
 .two{display:flex;gap:12px;margin-bottom:16px}.two>*{flex:1;min-width:0}
 select{width:100%;background:#f8fafc;color:#0f172a;border:0;border-radius:14px;padding:16px;font-size:1.6rem;font-weight:800;text-align:center;text-align-last:center;-webkit-appearance:none;appearance:none}
 #kc{background:#0e1628;border-radius:14px;padding:16px 18px;margin-bottom:12px;font-weight:800;font-size:1.2rem;line-height:1.5}
+#credit{margin:26px 0 6px;color:var(--lab);font-size:.85rem;line-height:1.45}#credit a{color:#9ec5ff}
 #k3{font-weight:500;color:#c3cde0;font-size:1.05rem}
 /* jazda */
 #drive{display:none;flex-direction:column;height:100%}
@@ -98,6 +99,7 @@ select{width:100%;background:#f8fafc;color:#0f172a;border:0;border-radius:14px;p
  <div id="kc"><div id="k1"></div><div id="k2"></div><div id="k3"></div></div>
  <div class="two"><button class="ob" id="kp">‹ Kurs</button><button class="ob" id="kn">Kurs ›</button></div>
  <button class="gb" id="go">Start tego kursu</button>
+ <p id="credit">Narzędzie „Nawigator” by Marcel Wanat jest wzorowane na aplikacji „Nawigator Rzeszów” autorstwa <a href="https://github.com/tomaszpoczta89" target="_blank" rel="noopener">tomaszpoczta89</a> i zostało stworzone, aby użytkownicy systemu iOS mogli korzystać z nawigacji. Jest tylko wzorowane – wiele rzeczy się różni.</p>
 </section>
 <section id="drive">
  <div id="top"><button id="menu">MENU</button><div id="lt">–</div>
@@ -185,13 +187,40 @@ const STYLE='https://tiles.openfreemap.org/styles/liberty',STYLE_DARK='https://t
 function themeMap(){if(!map)return;mapReady=false;map.setStyle(isNight?STYLE_DARK:STYLE)}   // inne style: bright, positron
 let mapReady=false;
 function padTop(){return Math.round($('#mapw').clientHeight*0.4)}
-function drawRoute(){if(!mapReady||!trip)return;const sh=D.shapes[trip[5]]||[];map.getSource('route').setData({type:'Feature',geometry:{type:'LineString',coordinates:sh.map(p=>[p[1],p[0]])}})}
+function smoothLine(P,R){
+ /* zaokrągla tylko narożniki łamanej (łuk Béziera o promieniu do R m); proste odcinki zostają proste,
+    a krzywa nie odchodzi od trasy dalej niż kilka metrów */
+ R=R||8;const n=P.length;if(n<3)return P.map(p=>[p[1],p[0]]);
+ const k=Math.cos(P[0][0]*Math.PI/180)*111320,q=P.map(p=>[p[1]*k,p[0]*110540]),out=[q[0]];
+ for(let i=1;i<n-1;i++){const a=q[i-1],b=q[i],c=q[i+1],l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]);
+  if(l1<1e-6||l2<1e-6){out.push(b);continue}
+  const d1=[(b[0]-a[0])/l1,(b[1]-a[1])/l1],d2=[(c[0]-b[0])/l2,(c[1]-b[1])/l2];
+  if(d1[0]*d2[0]+d1[1]*d2[1]>0.9995){out.push(b);continue}
+  const r=Math.min(R,l1/2,l2/2),p0=[b[0]-d1[0]*r,b[1]-d1[1]*r],p2=[b[0]+d2[0]*r,b[1]+d2[1]*r];
+  for(let s=0;s<=6;s++){const t=s/6,u=1-t;out.push([u*u*p0[0]+2*u*t*b[0]+t*t*p2[0],u*u*p0[1]+2*u*t*b[1]+t*t*p2[1]])}}
+ out.push(q[n-1]);return out.map(p=>[p[0]/k,p[1]/110540])}
+function drawRoute(){if(!mapReady||!trip)return;const sh=D.shapes[trip[5]]||[];map.getSource('route').setData({type:'Feature',geometry:{type:'LineString',coordinates:smoothLine(sh)}})}
+/* kolory dzienne w stylu klasycznej mapy OpenStreetMap (zmiana kolorów warstw po wczytaniu stylu) */
+function recolorDay(){try{for(const l of map.getStyle().layers){const id=l.id.toLowerCase(),t=l.type;let c=null,p=null;
+  if(t==='background'){map.setPaintProperty(l.id,'background-color','#f2efe9');continue}
+  if(t==='fill'){p='fill-color';
+   if(/water/.test(id)&&!/waterway/.test(id))c='#aad3df';else if(/cemetery/.test(id))c='#aacbaf';else if(/wood|forest|scrub/.test(id))c='#add19e';
+   else if(/park|grass|garden|meadow|recreation|pitch|playground|golf|village_green/.test(id))c='#cdebb0';
+   else if(/building/.test(id)){c='#d9d0c9';try{map.setPaintProperty(l.id,'fill-outline-color','#c4b9ad')}catch(e){}}
+   else if(/farm|agric|orchard|vineyard/.test(id))c='#eef0d5';else if(/industrial/.test(id))c='#ebdbe8';else if(/commercial|retail/.test(id))c='#f2dad9';
+   else if(/residential/.test(id))c='#e0dfdf';else if(/hospital|school|university|college|kindergarten/.test(id))c='#ffffe5';else if(/aeroway|airport|runway|apron/.test(id))c='#dadae0'}
+  else if(t==='line'){p='line-color';const cas=/casing|outline/.test(id);
+   if(/waterway|river|stream|canal|drain/.test(id))c='#aad3df';else if(/rail|subway|tram|transit/.test(id))c='#999999';
+   else if(/road|street|highway|bridge|tunnel|motorway|trunk|primary|secondary|tertiary|minor|service|link/.test(id)&&!/path|pedestrian|footway|track|steps|cycle|aeroway/.test(id)){
+    const cl=/motorway/.test(id)?['#e892a2','#dc2a67']:/trunk/.test(id)?['#f9b29c','#c84e2f']:/primary/.test(id)?['#fcd6a4','#a06b00']:/secondary/.test(id)?['#f7fabf','#707d05']:['#ffffff','#bbbbbb'];c=cas?cl[1]:cl[0]}}
+  if(c)map.setPaintProperty(l.id,p,c)}}catch(e){}}
+
 function open(t){
  trip=t;cur=0;lastAnn=-1;fin=false;recov=false;fx=null;dFix=null;listKey='';setFol(false);started=false;al=0;said={};onRt=false;initShape();hdr();$('#pick').style.display='none';$('#drive').style.display='flex';$('#off').style.display='none';
  if(!map){map=new maplibregl.Map({container:'map',style:isNight?STYLE_DARK:STYLE,center:[22.0,50.04],zoom:11,attributionControl:false,dragRotate:false,pitchWithRotate:false,touchPitch:false,maxPitch:0});
   map.touchZoomRotate.disableRotation();map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');
   map.on('dragstart',()=>setFol(false));
-  map.on('style.load',()=>{map.addSource('route',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:[]}}});
+  map.on('style.load',()=>{if(!isNight)recolorDay();map.addSource('route',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:[]}}});
    map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d32a00','line-width':5}});mapReady=true;drawRoute()})}
  mk.forEach(m=>m.remove());mk=[];
  setTimeout(()=>{if(trip!==t)return;map.resize();const b=new maplibregl.LngLatBounds();t[6].forEach(i=>b.extend([D.stops[i][2],D.stops[i][1]]));map.fitBounds(b,{padding:20,animate:false});drawRoute();
@@ -324,9 +353,10 @@ function advance(){let k=cur;while(k<trip[6].length-1&&sa[k]<al-25)k++;if(k!==cu
 $('#prev').onclick=()=>{cur=Math.max(0,cur-1);render()};
 $('#next').onclick=()=>{if(cur>=trip[6].length-1&&si<shift.length-1){si++;open(shift[si]);return}cur=Math.min(trip[6].length-1,cur+1);render()};
 /* mapa obracana zgodnie z kierunkiem jazdy */
-function setFol(v){follow=v;lastSet=null;lastSp=null;lastPos=null;const b=$('#fol');b.textContent=v?'Wyśrodkowano':'Nie wyśrodkowano';b.setAttribute('aria-pressed',v);if(!map)return;
+function setFol(v){const ch=v!==follow;follow=v;lastSet=null;lastSp=null;lastPos=null;const b=$('#fol');b.textContent=v?'Wyśrodkowano':'Nie wyśrodkowano';b.setAttribute('aria-pressed',v);if(!map||!ch)return;
  if(v){map.dragPan.disable();if(me){const l=me.getLngLat();camTo(l.lat,l.lng,300)}}
- else{map.dragPan.enable();map.easeTo({bearing:0,padding:{top:0,bottom:0,left:0,right:0},duration:300,essential:true})}}
+ else{map.dragPan.enable();map.scrollZoom.enable();map.touchZoomRotate.enable();map.touchZoomRotate.disableRotation();map.doubleClickZoom.enable();
+  if(Math.abs(map.getBearing())>0.5)map.easeTo({bearing:0,padding:{top:0,bottom:0,left:0,right:0},duration:300,essential:true});else map.setPadding({top:0,bottom:0,left:0,right:0})}}
 $('#fol').onclick=()=>setFol(!follow);
 /* radio (lista stacji z Radio Browser) */
 const RB=['https://de1.api.radio-browser.info','https://at1.api.radio-browser.info','https://nl1.api.radio-browser.info'];
