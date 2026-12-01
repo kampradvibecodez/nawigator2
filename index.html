@@ -40,7 +40,7 @@ select{width:100%;background:#f8fafc;color:#0f172a;border:0;border-radius:14px;p
 #etap b{font-weight:700}#kind{font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #brk{color:var(--yel);font-weight:800;white-space:nowrap}
 #brk.go{color:#ff6b6b;animation:bl .8s linear infinite}
-#mapw{position:relative;overflow:hidden;background:#dfe6ea;min-height:130px;flex:1 1 0}
+#mapw{position:relative;overflow:hidden;background:#e3e9ee;min-height:130px;flex:1 1 0}
 #map{position:absolute;inset:0}
 #dp{position:absolute;right:8px;bottom:8px;z-index:600;background:rgba(11,18,32,.88);border-radius:12px;padding:6px 14px;text-align:right}
 #dpm{display:block;font-size:1.7rem;font-weight:800;line-height:1.1}
@@ -183,8 +183,8 @@ function brkUpdate(){if(!trip)return;const e=$('#brk'),nx=shift[si+1];let txt=br
 function hdr(){
  const t=trip;$('#lt').textContent=t[3];$('#dirn').textContent=t[4]||'';$('#brn').textContent=t[0]+'/'+(t[1]||'—');$('#et').textContent=(si+1)+'/'+shift.length;$('#kind').textContent=kindOf(t);
  const nx=shift[si+1];let b='OSTATNI KURS';if(nx){const g=Math.max(0,Math.round((nx[7][0]-t[7].at(-1))/60));b=g===0?'BEZ PRZERWY':'PRZERWA '+(g>=60?(g/60|0)+'H'+pad(g%60):g+' MIN')}brkPlan=b;brkUpdate()}
-const STYLE='https://tiles.openfreemap.org/styles/liberty',STYLE_DARK='https://tiles.openfreemap.org/styles/dark',FZ=15.3;   // style: liberty, bright, positron, dark, fiord
-function themeMap(){if(!map)return;mapReady=false;map.setStyle(isNight?STYLE_DARK:STYLE)}   // inne style: bright, positron
+const STYLE='https://tiles.openfreemap.org/styles/positron',STYLE_DARK='https://tiles.openfreemap.org/styles/dark',FZ=15.3;   // style: positron, bright, liberty, dark, fiord
+function themeMap(){if(!map)return;mapReady=false;map.setStyle(isNight?STYLE_DARK:STYLE,{diff:false})}   // inne style: bright, positron
 let mapReady=false;
 function padTop(){return Math.round($('#mapw').clientHeight*0.4)}
 function smoothLine(P,R){
@@ -199,29 +199,35 @@ function smoothLine(P,R){
   const r=Math.min(R,l1/2,l2/2),p0=[b[0]-d1[0]*r,b[1]-d1[1]*r],p2=[b[0]+d2[0]*r,b[1]+d2[1]*r];
   for(let s=0;s<=6;s++){const t=s/6,u=1-t;out.push([u*u*p0[0]+2*u*t*b[0]+t*t*p2[0],u*u*p0[1]+2*u*t*b[1]+t*t*p2[1]])}}
  out.push(q[n-1]);return out.map(p=>[p[0]/k,p[1]/110540])}
-function drawRoute(){if(!mapReady||!trip)return;const sh=D.shapes[trip[5]]||[];map.getSource('route').setData({type:'Feature',geometry:{type:'LineString',coordinates:smoothLine(sh)}})}
-/* kolory dzienne w stylu klasycznej mapy OpenStreetMap (zmiana kolorów warstw po wczytaniu stylu) */
+function drawRoute(){if(!mapReady||!trip)return;ensureRoute();const sh=D.shapes[trip[5]]||[];map.getSource('route').setData({type:'Feature',geometry:{type:'LineString',coordinates:smoothLine(sh)}})}
+/* kolory dzienne: paleta próbkowana ze zrzutu wzorcowej mapy (jasny niebieskoszary styl), bez budynków 3D */
+const PAL={land:'#e3e9ee',bld:'#dfe2e7',bldO:'#d3d8df',park:'#c6e7d4',water:'#ccd9dd',road:'#ccd4dc',minor:'#d8dde3',rail:'#b3c0cc',txt:'#58656f',halo:'#f2f5f6'};
 function recolorDay(){try{for(const l of map.getStyle().layers){const id=l.id.toLowerCase(),t=l.type;let c=null,p=null;
-  if(t==='background'){map.setPaintProperty(l.id,'background-color','#f2efe9');continue}
-  if(t==='fill'){p='fill-color';
-   if(/water/.test(id)&&!/waterway/.test(id))c='#aad3df';else if(/cemetery/.test(id))c='#aacbaf';else if(/wood|forest|scrub/.test(id))c='#add19e';
-   else if(/park|grass|garden|meadow|recreation|pitch|playground|golf|village_green/.test(id))c='#cdebb0';
-   else if(/building/.test(id)){c='#d9d0c9';try{map.setPaintProperty(l.id,'fill-outline-color','#c4b9ad')}catch(e){}}
-   else if(/farm|agric|orchard|vineyard/.test(id))c='#eef0d5';else if(/industrial/.test(id))c='#ebdbe8';else if(/commercial|retail/.test(id))c='#f2dad9';
-   else if(/residential/.test(id))c='#e0dfdf';else if(/hospital|school|university|college|kindergarten/.test(id))c='#ffffe5';else if(/aeroway|airport|runway|apron/.test(id))c='#dadae0'}
+  if(t==='background'){c=PAL.land;p='background-color'}
+  else if(t==='fill'){p='fill-color';
+   if(/water/.test(id)&&!/waterway/.test(id))c=PAL.water;
+   else if(/park|grass|garden|meadow|recreation|pitch|playground|golf|wood|forest|scrub|cemetery|village_green|landcover/.test(id)&&!/ice|glacier|sand|rock/.test(id))c=PAL.park;
+   else if(/building/.test(id)){c=PAL.bld;try{map.setPaintProperty(l.id,'fill-outline-color',PAL.bldO)}catch(e){}}
+   else if(/landuse|residential|commercial|industrial|retail|hospital|school|university|aeroway|airport/.test(id))c=PAL.bld}
   else if(t==='line'){p='line-color';const cas=/casing|outline/.test(id);
-   if(/waterway|river|stream|canal|drain/.test(id))c='#aad3df';else if(/rail|subway|tram|transit/.test(id))c='#999999';
-   else if(/road|street|highway|bridge|tunnel|motorway|trunk|primary|secondary|tertiary|minor|service|link/.test(id)&&!/path|pedestrian|footway|track|steps|cycle|aeroway/.test(id)){
-    const cl=/motorway/.test(id)?['#e892a2','#dc2a67']:/trunk/.test(id)?['#f9b29c','#c84e2f']:/primary/.test(id)?['#fcd6a4','#a06b00']:/secondary/.test(id)?['#f7fabf','#707d05']:['#ffffff','#bbbbbb'];c=cas?cl[1]:cl[0]}}
+   if(/waterway|river|stream|canal/.test(id))c=PAL.water;
+   else if(/rail|subway|tram|transit/.test(id))c=PAL.rail;
+   else if(/highway|road|street|bridge|tunnel|motorway|trunk|primary|secondary|tertiary|minor|service|link/.test(id)&&!/path|pedestrian|footway|track|steps|cycle/.test(id))
+    c=cas?PAL.land:(/minor|service|link|residential|street/.test(id)&&!/major|motorway|trunk|primary|secondary/.test(id)?PAL.minor:PAL.road)}
+  else if(t==='symbol'){try{map.setPaintProperty(l.id,'text-color',PAL.txt);map.setPaintProperty(l.id,'text-halo-color',PAL.halo)}catch(e){}continue}
   if(c)map.setPaintProperty(l.id,p,c)}}catch(e){}}
+function hide3D(){try{for(const l of map.getStyle().layers)if(l.type==='fill-extrusion'||/3d|extrusion/.test(l.id.toLowerCase()))map.setLayoutProperty(l.id,'visibility','none')}catch(e){}}
+function ensureRoute(){if(!map.getSource('route'))map.addSource('route',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:[]}}});
+ if(!map.getLayer('route'))map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d32a00','line-width':5}})}
 
 function open(t){
  trip=t;cur=0;lastAnn=-1;fin=false;recov=false;fx=null;dFix=null;listKey='';setFol(false);started=false;al=0;said={};onRt=false;initShape();hdr();$('#pick').style.display='none';$('#drive').style.display='flex';$('#off').style.display='none';
  if(!map){map=new maplibregl.Map({container:'map',style:isNight?STYLE_DARK:STYLE,center:[22.0,50.04],zoom:11,attributionControl:false,dragRotate:false,pitchWithRotate:false,touchPitch:false,maxPitch:0});
   map.touchZoomRotate.disableRotation();map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');
   map.on('dragstart',()=>setFol(false));
-  map.on('style.load',()=>{if(!isNight)recolorDay();map.addSource('route',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:[]}}});
-   map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d32a00','line-width':5}});mapReady=true;drawRoute()})}
+  map.on('style.load',()=>{if(!isNight)recolorDay();hide3D();ensureRoute();mapReady=true;drawRoute()});
+  map.on('styledata',()=>{if(mapReady&&!map.getSource('route')){ensureRoute();drawRoute()}});
+  map.on('error',e=>{const m=(e&&e.error&&e.error.message)||'';if(/style/i.test(m))toast('Błąd stylu mapy: '+m.slice(0,80),6000)})}
  mk.forEach(m=>m.remove());mk=[];
  setTimeout(()=>{if(trip!==t)return;map.resize();const b=new maplibregl.LngLatBounds();t[6].forEach(i=>b.extend([D.stops[i][2],D.stops[i][1]]));map.fitBounds(b,{padding:20,animate:false});drawRoute();
   mk=t[6].map((i,k)=>{const e=document.createElement('div');e.innerHTML='<svg class="hs" viewBox="0 0 24 24" width="24" height="24"><circle class="gl" cx="12" cy="12" r="16" fill="#ffb000" fill-opacity=".5" opacity="0"/><circle cx="12" cy="12" r="10" fill="#ffd400" stroke="#0a7d3b" stroke-width="3"'+(t[8][k]?' stroke-dasharray="4.9 2.95"':'')+'/><text x="12" y="12" dy=".36em" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="14" fill="#0a7d3b">H</text></svg>';
